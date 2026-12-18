@@ -31,7 +31,7 @@ class BookListEvent:
                 result,count_all = union.search(words)
             else:
                 book = Book()
-                result,count_all = book.search(words,sort)
+                result,count_all = book.search(words)
         else:
             if check_flg == True:
                 union = UnionTable()

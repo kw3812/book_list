@@ -1,0 +1,5 @@
+uv run api/main_api.py
+
+uv run streamlit run api/app_get.py
+uv run streamlit run api/app_post.py
+uv run streamlit run api/app_chart.py

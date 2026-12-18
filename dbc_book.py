@@ -1,5 +1,5 @@
 from dbc_abc import BookData
-from typing import Union, Optional, Literal
+from typing import Union, Optional, Literal, Tuple, List
 
 class Book(BookData):
     '''書籍リスト
@@ -49,57 +49,69 @@ class Book(BookData):
             self.logger_name.error("LISTを表示に失敗 ")
             print('データベースの接続に失敗しました。',e)
 
-    '''書籍検索（スペース区切りで２つまで）
-    引数は、検索ワード（文字列orリスト）と表示件数（文字列）
-    戻り値は、ＳＱＬの結果と総件数（タプル、タプル）
-    '''        
-    def search(self,words:Union[str, list],sort:str)->tuple[tuple,tuple[int]]:
-        # キーワード用の変数       
-        keyword = ''
-        # ORDER BY（並び替え、デフォルトＩＤ降順）
-        match sort:
-            case 'タイトル昇順':
-                sorted = 'book_table.rubi ASC'
-            case 'タイトル降順':
-                sorted = 'book_table.rubi DESC'
-            case '著者昇順':
-                sorted = 'writer_table.rubi ASC'
-            case '著者降順':
-                sorted = 'writer_table.rubi DESC'
-            case 'ＩＤ昇順':
-                sorted = 'book_table.id ASC'
-            case _:
-                sorted = 'book_table.id DESC'
-        # キーワードの数でＳＱＬを差し替える
-        word1 = f'%{words[0]}%'
-        word2 = f'%{words[1]}%'
-        if isinstance(words, list) and len(words) == 2:
-            # キーワード２つでタイトルとメモと著者から検索（word,word1）
-            keyword = "(book_table.title LIKE %s OR book_table.memo LIKE %s OR writer_table.writer LIKE %s) AND (book_table.title LIKE %s OR book_table.memo LIKE %s  OR writer_table.writer LIKE %s)"
-            values = (word1,word1,word1,word2,word2,word2)
+
+    """
+    検索ワード(スペース区切り)
+    対象カラム: title, writer, memo
+    param str or list
+    result 検索結果, 件数
+    """
+    def search(self, words: Union[str, list]) -> tuple:
+        # 引数が文字列　"日本　鈴木　ＳＦ"
+        if isinstance(words, str):
+            # 前後のスペースを削除
+            words = words.strip()
+            # 全角スペースを半角スペースに置換してから分割
+            keywords = words.replace('　', ' ').split()
+        # 引数がリスト["日本", "鈴木", "ＳＦ"]
+        elif isinstance(words, list):
+            keywords = words
         else:
-            word = f'%{words}%'
-            # キーワード一つでタイトルとメモと著者から検索（words）
-            keyword = "(book_table.title LIKE %s OR book_table.memo LIKE %s OR writer_table.writer LIKE %s)"
-            values = (word,word,word)
-        # 著者名で検索（words）
-        #keyword = f"writer_table.writer LIKE '%{words}%' "
+            keywords = []        
+        # 検索ワードが空の場合
+        if not keywords:
+            return 
+
+        # 検索対象のカラム
+        target_col = ["book_table.title", "writer_table.writer", "book_table.memo"]
+        where_clause = []   # where句
+        params = []         # プレースホルダーの内容（f"%{key}%" * 対象カラム）
+
+        # キーワードごとに (col1 LIKE %s OR col2 LIKE %s OR col3 LIKE %s) を生成
+        for key in keywords:
+            # 1つのキーワードにつき、各カラムへのOR条件を作成
+            where_col=[]
+            for col in target_col:
+                col_like = f"{col} LIKE %s"
+                where_col.append(col_like)
+            clause = f"({' OR '.join(where_col)})"
+            where_clause.append(clause)
+            
+            # 各プレースホルダー(%s)にあてるパラメータ (%キーワード%) を追加
+            pattern = f"%{key}%"
+            params.extend([pattern] * len(target_col))
+
+        # 複数キーワードがある場合はそれぞれの条件を AND で結合
+        multi_where = " AND ".join(where_clause)
+        
+        # テーブル結合や取得カラムの定義
         col_book = 'book_table.id, book_table.title, book_table.rubi, book_table.writer, book_table.publisher, book_table.memo, book_table.state, book_table.disposal, book_table.create_time'
         col_writer = 'writer_table.writer, writer_table.rubi'
         col_publisher = 'publisher_table.publisher'
         tables ='book_table LEFT JOIN writer_table ON book_table.writer = writer_table.id LEFT JOIN publisher_table ON book_table.publisher = publisher_table.id'
-        # sql = f"SELECT SQL_CALC_FOUND_ROWS {col_book},{col_writer},{col_publisher} FROM {tables} WHERE {keyword} LIMIT {limit} "
-        sql = f"SELECT SQL_CALC_FOUND_ROWS {col_book},{col_writer},{col_publisher} FROM {tables} WHERE {keyword} ORDER BY {sorted}  "
-        count = "SELECT FOUND_ROWS()"
+        # SQL
+        sql = f"SELECT SQL_CALC_FOUND_ROWS {col_book}, {col_writer}, {col_publisher} FROM {tables} WHERE {multi_where} ORDER BY book_table.id DESC"
+        count_sql = "SELECT FOUND_ROWS()"
         try:
-            with self.cursor() as cur: 
-                cur.execute(sql, values)
-                result = cur.fetchall()
-                cur.execute(count)
+            with self.cursor() as cur:
+                # プレースホルダーで実行
+                cur.execute(sql, params)
+                result = cur.fetchall() 
+                cur.execute(count_sql)
                 count_all = cur.fetchone()
-                return result,count_all
+                return result, count_all 
         except Exception as e:
-            print('データベースの接続に失敗しました。',e)
+            print('データベースの接続に失敗しました。', e)
 
     '''書籍データ（個別）
     引数は、ＩＤ（数値）
@@ -173,11 +185,12 @@ class Book(BookData):
             self.logger_name.error(f"{title}の削除に失敗 {e}", exc_info=True)
 
 if __name__ == '__main__':
-    words = '戦国'
+    words = '日本'
     limit = '0,50'
-    sort = ''
+    sort = 'DESC'
     book = Book()
-    result = book.search(words,sort)
+    result = book.search(words)
+    # result = book.build_search_query(words)
     print(result)
 
 

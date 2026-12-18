@@ -65,5 +65,7 @@ def publisher_check(publisher:str)->str:
             publisher = '筑摩書房' 
         case 'ニュートン・プレス' | 'ニュートン' | 'Ｎｅｗｔｏｎ' :
             publisher = 'ニュートンプレス' 
+        case 'シーアンドアール研究所' | 'Ｃ＆Ｒ研究所'  :
+            publisher = 'C&R研究所' 
     return publisher     
 

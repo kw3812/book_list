@@ -20,7 +20,7 @@ def gui_insert():
         year = text_year.get()
         
         catalog = Catalog()
-        last_id = catalog.insert(title,event,publisher,store,etc,category,year)
+        last_id = catalog.insert(title,event,publisher,store,category,etc,year)
         # 各項目の初期化（クリア）
         text_title.delete(0, tk.END)
         text_event.delete(0, tk.END)
